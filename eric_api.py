@@ -11,8 +11,6 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse
 
-from redis import Redis
-
 from eric_sse.interfaces import ChannelRepositoryInterface
 from eric_sse.prefabs import SSEChannel
 from eric_sse.servers import ChannelContainer
@@ -20,6 +18,7 @@ from eric_sse.exception import InvalidChannelException, InvalidConnectionExcepti
 from eric_sse.entities import AbstractChannel
 from eric_sse.message import Message
 
+from eric_redis_queues import RedisConnection
 from eric_redis_queues.repository import redis_channel_repository_builder
 
 
@@ -48,13 +47,13 @@ def activate_redis():
     logger.info('Setting up redis queues')
     global channel_repository
 
-    redis_client = Redis(
+    redis_connection = RedisConnection(
         host=getenv("REDIS_HOST", "127.0.0.1"),
         port=int(getenv("REDIS_PORT", "6379")),
         db=int(getenv("REDIS_DB", "0"))
     )
 
-    channel_repository = redis_channel_repository_builder(SSEChannel, redis_client).build()
+    channel_repository = redis_channel_repository_builder(SSEChannel, redis_connection).build()
 
     for channel in channel_repository.load_all():
         channel_container.register(channel)
