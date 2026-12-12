@@ -9,6 +9,9 @@ try:
 except IndexError:
     API_HOST = 'http://127.0.0.1:8000'
 
+# Unknown channels are 400 in memory, 404 when they are looked up in Redis
+NOT_FOUND_CODES = (400, 404)
+
 def create_channel(channel_id: str | None = None) -> str:
     create_response = post(f'{API_HOST}/channel/create', {"channel_id": channel_id}).json()
     assert 'channel_id' in create_response
@@ -87,13 +90,15 @@ do_stream(ch_id_1, listener_id_1)
 try:
     do_stream('fake_channel', 'fake_listener')
 except HTTPError as e:
-    assert e.response.status_code == 404
+    assert e.response.status_code in NOT_FOUND_CODES
+else:
+    raise AssertionError('HTTPError expected')
 
 dispatch_response = dispatch(channel_id='fake_channel', listener_id='fake_listener', t='test', pl={'a': 1})
-assert dispatch_response.status_code == 404
+assert dispatch_response.status_code in NOT_FOUND_CODES
 
 broadcast_response = broadcast(channel_id='fake_channel', t='test', pl={'a': 1})
-assert dispatch_response.status_code == 404
+assert broadcast_response.status_code in NOT_FOUND_CODES
 
 
 channels_and_listeners = get(f'{API_HOST}/').json()

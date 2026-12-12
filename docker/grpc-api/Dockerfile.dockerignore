@@ -1,0 +1,12 @@
+# Only the files the Dockerfile copies
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!eric_api.py
+!eric_grpc_server.py
+!eric_grpc/
+!eric_api_core/
+eric_grpc/__pycache__
+eric_api_core/__pycache__
+!docker/grpc-api/.eric-api.env
