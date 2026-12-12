@@ -64,7 +64,45 @@ It listens on `[::]:50051` by default, configurable with
     GRPC_HOST=[host]
     GRPC_PORT=[port]
 
-Client stubs are in the `eric_grpc` package. After editing the proto, regenerate them with (grpcio-tools is a dev dependency)
+**gRPC client example**
+
+Client stubs are in the `eric_grpc` package:
+
+```python
+import grpc
+from google.protobuf import json_format, struct_pb2
+
+from eric_grpc import eric_api_pb2 as pb
+from eric_grpc import eric_api_pb2_grpc as pb_grpc
+
+stub = pb_grpc.EricApiStub(grpc.insecure_channel('127.0.0.1:50051'))
+
+channel_id = stub.CreateChannel(pb.CreateChannelRequest()).channel_id
+listener_id = stub.Subscribe(pb.ChannelId(channel_id=channel_id)).listener_id
+
+# Payloads are any JSON value
+stub.Broadcast(pb.BroadcastRequest(
+    channel_id=channel_id,
+    msg=pb.Message(type='greeting', payload=json_format.ParseDict({'text': 'hello'}, struct_pb2.Value()))
+))
+stub.Dispatch(pb.DispatchRequest(
+    channel_id=channel_id,
+    listener_id=listener_id,
+    msg=pb.Message(type='stop', payload=struct_pb2.Value(string_value='bye'))
+))
+
+# Stream is a server streaming call: it yields events until it's cancelled
+for event in stub.Stream(pb.ListenerRef(channel_id=channel_id, listener_id=listener_id)):
+    print(event.event, json_format.MessageToDict(event.data))  # greeting {'text': 'hello'}, then stop bye
+    if event.event == 'stop':
+        break
+
+stub.DeleteChannel(pb.ChannelId(channel_id=channel_id))
+```
+
+Errors are raised as `grpc.RpcError`, with the status code in `e.code()`.
+
+After editing the proto, regenerate the stubs with (grpcio-tools is a dev dependency)
 
     python -m grpc_tools.protoc -I. --python_out=. --pyi_out=. --grpc_python_out=. eric_grpc/eric_api.proto
 
