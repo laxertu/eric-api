@@ -22,16 +22,9 @@ from google.protobuf import empty_pb2, json_format, struct_pb2
 from eric_sse.exception import InvalidChannelException, InvalidConnectionException, ItemNotFound
 from eric_sse.message import Message
 
-# Importing eric_api sets up Redis persistence and the logging channel according to .eric-api.env
-from eric_api import (
-    channel_container,
-    channel_repository,
-    get_channel,
-    get_connection,
-    logger,
-    new_channel,
-    refresh_channels,
-)
+from eric_api_core import channels
+from eric_api_core.bootstrap import bootstrap
+from eric_api_core.logging import logger
 from eric_grpc import eric_api_pb2 as pb
 from eric_grpc import eric_api_pb2_grpc as pb_grpc
 
@@ -78,73 +71,56 @@ class EricApiServicer(pb_grpc.EricApiServicer):
 
     @handle_errors
     async def GetChannels(self, request, context):
-        refresh_channels()
-        return pb.ChannelIds(channel_ids=list(channel_container.get_all_ids()))
+        return pb.ChannelIds(channel_ids=channels.get_channel_ids())
 
     @handle_errors
     async def CreateChannel(self, request: pb.CreateChannelRequest, context):
         channel_id = request.channel_id if request.HasField('channel_id') else None
-        created_channel = new_channel(channel_id)
-        channel_container.register(created_channel)
-
-        if channel_repository is not None:
-            channel_repository.persist(created_channel)
-        return pb.ChannelId(channel_id=created_channel.id)
+        return pb.ChannelId(channel_id=channels.create_channel(channel_id).id)
 
     @handle_errors
     async def Subscribe(self, request: pb.ChannelId, context):
-        my_channel = get_channel(request.channel_id)
-        connection = my_channel.add_connection()
-        if channel_repository is not None:
-            channel_repository.persist(my_channel)
-        return pb.ListenerId(listener_id=connection.id)
+        return pb.ListenerId(listener_id=channels.subscribe(request.channel_id))
 
     @handle_errors
     async def Broadcast(self, request: pb.BroadcastRequest, context):
-        get_channel(request.channel_id).broadcast(to_message(request.msg))
+        channels.get_channel(request.channel_id).broadcast(to_message(request.msg))
         return empty_pb2.Empty()
 
     @handle_errors
     async def Dispatch(self, request: pb.DispatchRequest, context):
-        get_channel(request.channel_id).dispatch(request.listener_id, to_message(request.msg))
+        channels.get_channel(request.channel_id).dispatch(request.listener_id, to_message(request.msg))
         return empty_pb2.Empty()
 
     async def Stream(self, request: pb.ListenerRef, context):
         try:
-            get_connection(request.channel_id, request.listener_id)
+            channels.get_connection(request.channel_id, request.listener_id)
             # message_stream starts the listener itself
-            async for event in get_channel(request.channel_id).message_stream(request.listener_id):
+            async for event in channels.get_channel(request.channel_id).message_stream(request.listener_id):
                 yield to_event(event)
         except Exception as exc:
             await abort_on_error(context, 'Stream', exc)
 
     @handle_errors
     async def DeleteListener(self, request: pb.ListenerRef, context):
-        channel_object = get_channel(request.channel_id)
-        channel_object.remove_connection(request.listener_id)
-        if channel_repository is not None:
-            channel_repository.persist(channel_object)
+        channels.remove_listener(request.channel_id, request.listener_id)
         return empty_pb2.Empty()
 
     @handle_errors
     async def DeleteChannel(self, request: pb.ChannelId, context):
-        if channel_repository is not None:
-            channel_repository.delete(request.channel_id)
-        channel_container.rm(request.channel_id)
+        channels.delete_channel(request.channel_id)
         return empty_pb2.Empty()
 
     @handle_errors
     async def GetState(self, request, context):
-        refresh_channels()
         state = pb.State()
-        for channel_id in channel_container.get_all_ids():
-            state.channels[channel_id].listener_ids.extend(
-                c.id for c in channel_container.get(channel_id).get_connections()
-            )
+        for channel_id, listener_ids in channels.get_state().items():
+            state.channels[channel_id].listener_ids.extend(listener_ids)
         return state
 
 
 async def serve():
+    bootstrap()
     address = f'{getenv("GRPC_HOST", "[::]")}:{getenv("GRPC_PORT", "50051")}'
     server = grpc.aio.server()
     pb_grpc.add_EricApiServicer_to_server(EricApiServicer(), server)

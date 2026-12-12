@@ -39,6 +39,7 @@ packages = [
     {include = "eric_api.py"},
     {include = "eric_grpc_server.py"},
     {include = "eric_grpc"},
+    {include = "eric_api_core"},
 ]
 
 [tool.setuptools_scm]
