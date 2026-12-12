@@ -4,7 +4,8 @@ Introduction
 =
 
 Backend documentation https://laxertu.github.io/eric/docs.html  
-REST services rely on FastApi + Uvicorn
+
+REST services rely on FastApi + Uvicorn. gRPC is supported too (see below)
 
 Features:
 * channel subscription
@@ -41,7 +42,7 @@ Pip
 
     pip install eric-api
 
-**Start webserver**
+**Start REST webserver**
 
     uvicorn eric_api:app
 
