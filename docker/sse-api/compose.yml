@@ -1,8 +1,10 @@
 services:
   sse-microservice:
     container_name: sse-microservice
+    image: eric-api-rest
     build:
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: docker/sse-api/Dockerfile
     ports:
       - "8000:8000"
     networks:
@@ -12,4 +14,3 @@ networks:
   redis_net:
     driver: bridge
     external: true
-

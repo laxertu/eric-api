@@ -1,0 +1,16 @@
+services:
+  grpc-microservice:
+    container_name: grpc-microservice
+    image: eric-api-grpc
+    build:
+      context: ../..
+      dockerfile: docker/grpc-api/Dockerfile
+    ports:
+      - "50051:50051"
+    networks:
+      - redis_net
+
+networks:
+  redis_net:
+    driver: bridge
+    external: true

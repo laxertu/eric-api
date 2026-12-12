@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package eric_api;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+
+// gRPC counterpart of the REST API exposed by eric_api.py
+service EricApi {
+  // Returns a list of all channels ids
+  rpc GetChannels (google.protobuf.Empty) returns (ChannelIds);
+  // Creates a new channel. Optionally, a channel id can be provided
+  rpc CreateChannel (CreateChannelRequest) returns (ChannelId);
+  // Channel subscription. Returns the listener id
+  rpc Subscribe (ChannelId) returns (ListenerId);
+  rpc Broadcast (BroadcastRequest) returns (google.protobuf.Empty);
+  rpc Dispatch (DispatchRequest) returns (google.protobuf.Empty);
+  // Opens a connection given a channel id and a listener id, and streams its events
+  rpc Stream (ListenerRef) returns (stream Event);
+  rpc DeleteListener (ListenerRef) returns (google.protobuf.Empty);
+  rpc DeleteChannel (ChannelId) returns (google.protobuf.Empty);
+  // Channels ids with their listeners ids
+  rpc GetState (google.protobuf.Empty) returns (State);
+}
+
+message ChannelId {
+  string channel_id = 1;
+}
+
+message ChannelIds {
+  repeated string channel_ids = 1;
+}
+
+message CreateChannelRequest {
+  optional string channel_id = 1;
+}
+
+message ListenerId {
+  string listener_id = 1;
+}
+
+message ListenerRef {
+  string channel_id = 1;
+  string listener_id = 2;
+}
+
+message Message {
+  string type = 1;
+  // Any JSON value: object, list, string, number or null
+  google.protobuf.Value payload = 2;
+}
+
+message BroadcastRequest {
+  string channel_id = 1;
+  Message msg = 2;
+}
+
+message DispatchRequest {
+  string channel_id = 1;
+  string listener_id = 2;
+  Message msg = 3;
+}
+
+// A SSE event as produced by SSEChannel.adapt / adapt_error
+message Event {
+  string event = 1;
+  int32 retry = 2;
+  google.protobuf.Value data = 3;
+  optional string id = 4;
+}
+
+message State {
+  map<string, ListenerIds> channels = 1;
+}
+
+message ListenerIds {
+  repeated string listener_ids = 1;
+}

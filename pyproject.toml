@@ -19,7 +19,12 @@ dependencies = [
     "eric-redis-queues (==3.1.1)",
     "requests (>=2.32.4,<3.0.0)",
     "sseclient (>=0.0.27,<0.0.28)",
+    "grpcio (>=1.71,<2)",
+    "protobuf (>=5.29,<8)",
 ]
+
+[project.scripts]
+eric-grpc = "eric_grpc_server:main"
 
 [project.urls]
 Repository = "https://github.com/laxertu/eric-api"
@@ -29,5 +34,15 @@ Issues = "https://github.com/laxertu/eric-api/issues"
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
 
+[tool.poetry]
+packages = [
+    {include = "eric_api.py"},
+    {include = "eric_grpc_server.py"},
+    {include = "eric_grpc"},
+]
+
 [tool.setuptools_scm]
+
+[tool.poetry.group.dev.dependencies]
+grpcio-tools = "==1.71.*"
 
