@@ -30,8 +30,8 @@ http://127.0.0.1:8000/docs Swagger (REST API, `sse-api`)
 
 Choose which API to run, from the docker directory:
 
-    make build-rest && make start-rest    # REST API, sse-microservice container
-    make build-grpc && make start-grpc    # gRPC server, grpc-microservice container
+    make build-rest && make start-rest    # REST API, eric-rest-service container
+    make build-grpc && make start-grpc    # gRPC server, eric-grpc-service container
 
 Both start Redis too; `make stop-rest` / `make stop-grpc` stop them. Images are built from local sources (build
 context is the repository root). Each one has its own `.eric-api.env` in its directory.

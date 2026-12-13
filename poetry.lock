@@ -218,31 +218,31 @@ python-dotenv = "*"
 
 [[package]]
 name = "eric-redis-queues"
-version = "3.1.1"
+version = "3.1.2"
 description = "Redis support for eric-sse"
 optional = false
 python-versions = "<3.12,>=3.10"
 groups = ["main"]
 files = [
-    {file = "eric_redis_queues-3.1.1-py3-none-any.whl", hash = "sha256:804b8a2db6f24a0e49863637464ebcf2c9dd58473fe9078d84534de751c22fbb"},
-    {file = "eric_redis_queues-3.1.1.tar.gz", hash = "sha256:c33ba3bf67bf52bf62866b6883afe156a33ae1fbe2aa92791dde8b59a9648b80"},
+    {file = "eric_redis_queues-3.1.2-py3-none-any.whl", hash = "sha256:7f119cd453fe019fc164fc34a98acefbd4a25e8828868540b8319e1b300b75f9"},
+    {file = "eric_redis_queues-3.1.2.tar.gz", hash = "sha256:6309420c483f87c80ec2b979f4c64bddde26d4a493b4975d51f2e765d4863c47"},
 ]
 
 [package.dependencies]
 asyncio = ">=3.4.3,<3.4.4"
-eric-sse = "3.0.1"
+eric-sse = ">=3.0.1,<4"
 redis = "6.2.0"
 
 [[package]]
 name = "eric-sse"
-version = "3.0.1"
+version = "3.1.0"
 description = "A lightweight message dispatcher based on SSE protocol data transfer objects format"
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "eric_sse-3.0.1-py3-none-any.whl", hash = "sha256:984bb45aadd7f650fbf64fcb59b721c5821e4f52c1425ab9d8ba9d6131dc1a12"},
-    {file = "eric_sse-3.0.1.tar.gz", hash = "sha256:8e9b76620213c221d95827159671078ce47b9d29b1c681e71a492b081fc89e0d"},
+    {file = "eric_sse-3.1.0-py3-none-any.whl", hash = "sha256:ade8c5e1968fce25946994f4389da051194bfbdd3967d4963f657d4412c1d2b8"},
+    {file = "eric_sse-3.1.0.tar.gz", hash = "sha256:637b7be7f289316c6bdbca7ddbff8c5cded9fd07620e715c4c17f447fa323d6b"},
 ]
 
 [[package]]
@@ -834,4 +834,4 @@ standard = ["colorama (>=0.4)", "httptools (>=0.6.3)", "python-dotenv (>=0.13)",
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.12"
-content-hash = "a2c9e1716bbc8620fa101fd954737bbacb2de346438959e15edc2825ec010461"
+content-hash = "37ae9fcbd76e635ff77df7b127eeb009d6ef6e7f8af3966f97f2599bb337dd8a"

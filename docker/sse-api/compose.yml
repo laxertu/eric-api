@@ -1,6 +1,6 @@
 services:
-  sse-microservice:
-    container_name: sse-microservice
+  eric-rest-service:
+    container_name: eric-rest-service
     image: eric-api-rest
     build:
       context: ../..
