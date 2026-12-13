@@ -1,4 +1,6 @@
+import json
 import traceback
+from typing import AsyncIterable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -78,10 +80,19 @@ async def send(channel_id: str, listener_id: str, msg: MessageDto):
     channels.get_channel(channel_id).dispatch(listener_id, msg.to_message())
 
 
+async def json_events(events: AsyncIterable[dict]) -> AsyncIterable[dict]:
+    """SSE data is text: strings are sent as they are, any other payload as JSON"""
+    async for event in events:
+        data = event['data']
+        yield {**event, 'data': data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)}
+
+
 @app.get("/stream/{channel_id}/{listener_id}")
 async def stream(request: Request, channel_id: str, listener_id: str):
     """
     Opens a connection given a channel id and a listener id.
+
+    Text payloads are sent as they are, any other payload as JSON.
 
     A bash monitor would be:
 
@@ -89,7 +100,7 @@ async def stream(request: Request, channel_id: str, listener_id: str):
     """
     channels.get_connection(channel_id, listener_id)
     # message_stream starts the listener itself
-    return EventSourceResponse(channels.get_channel(channel_id).message_stream(listener_id))
+    return EventSourceResponse(json_events(channels.get_channel(channel_id).message_stream(listener_id)))
 
 
 @app.delete("/listener/{channel_id}/{listener_id}")

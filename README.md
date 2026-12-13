@@ -72,6 +72,8 @@ curl -N "$API/stream/news/$LISTENER"
 curl -X DELETE "$API/channel/news"
 ```
 
+Text payloads are streamed as they are, any other payload as JSON.
+
 Without `channel_id`, `/channel/create` generates an id. Unknown channels and listeners get a 400 or, with Redis
 persistence, a 404 if the channel isn't found there either.
 
