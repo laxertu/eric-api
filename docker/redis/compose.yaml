@@ -1,6 +1,6 @@
 services:
-  redis:
-    container_name: redis
+  eric-redis-storage:
+    container_name: eric-redis-storage
     image: redis:8.0-alpine
     build:
         dockerfile: redis.Dockerfile
