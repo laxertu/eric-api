@@ -1,3 +1,4 @@
+import json
 import sys
 
 from requests import get, post, put, delete, HTTPError
@@ -46,13 +47,17 @@ def broadcast(channel_id: str, t: str, pl):
     )
 
 def do_stream(channel_id, listener_id):
+    """Returns the data of the events received before 'stop'"""
     client = SSEClient(f'{API_HOST}/stream/{channel_id}/{listener_id}')
+    received = []
 
     for m in client:
         print(m.data)
         if m.event == 'stop':
             break
+        received.append(m.data)
     print("done")
+    return received
 
 def clean():
     channels = get(f'{API_HOST}/channels').json()
@@ -73,8 +78,11 @@ print("create channel")
 ch_id_1 = create_channel()
 listener_id_1 = subscribe(ch_id_1)
 listener_id_2 = subscribe(ch_id_1)
-dispatch_response = dispatch(channel_id=ch_id_1, listener_id=listener_id_1, t='test', pl={'a': 1})
-assert dispatch_response.status_code == 200
+# Text is streamed as it is, any other payload as JSON
+json_payloads = [{'a': 1, 'b': [None, "it's", 'è']}, [1, 'two'], 3, 1.5, None]
+for payload in ['plain text', *json_payloads]:
+    dispatch_response = dispatch(channel_id=ch_id_1, listener_id=listener_id_1, t='test', pl=payload)
+    assert dispatch_response.status_code == 200
 
 # Add a channel
 ch_id_2 = create_channel()
@@ -86,7 +94,9 @@ assert broadcast_response.status_code == 200
 broadcast_response = broadcast(ch_id_2,'stop', 'stop')
 assert broadcast_response.status_code == 200
 
-do_stream(ch_id_1, listener_id_1)
+text, *encoded = do_stream(ch_id_1, listener_id_1)
+assert text == 'plain text'
+assert [json.loads(data) for data in encoded] == json_payloads
 try:
     do_stream('fake_channel', 'fake_listener')
 except HTTPError as e:

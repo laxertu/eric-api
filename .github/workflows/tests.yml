@@ -1,0 +1,67 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11"]
+        storage: [memory, redis]
+
+    services:
+      redis:
+        image: redis:8.0-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      # Any other value than redis keeps channels in memory
+      QUEUES_FACTORY: ${{ matrix.storage }}
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: pip install .
+
+      # Started outside the repository, so that they run the installed package: a module missing from it is an error.
+      # Each one has its own Redis database, as the tests delete all channels
+      - name: Start servers
+        working-directory: ${{ runner.temp }}
+        run: |
+          REDIS_DB=0 nohup uvicorn eric_api:app > rest.log 2>&1 &
+          REDIS_DB=1 nohup eric-grpc > grpc.log 2>&1 &
+          curl -sS --fail --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/channels
+          python -c "import grpc; grpc.channel_ready_future(grpc.insecure_channel('127.0.0.1:50051')).result(timeout=30)"
+
+      - name: REST tests
+        run: timeout 60 python -m e2e_tests.run
+
+      - name: gRPC tests
+        run: timeout 60 python -m e2e_tests.run_grpc
+
+      - name: Servers logs
+        if: failure()
+        working-directory: ${{ runner.temp }}
+        run: tail -n +1 rest.log grpc.log

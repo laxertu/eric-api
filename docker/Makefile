@@ -11,7 +11,7 @@ build-grpc: build-redis
 	docker compose --project-directory grpc-api build
 
 start-redis:
-	docker compose --project-directory redis up -d redis
+	docker compose --project-directory redis up -d eric-redis-storage
 
 start-rest: start-redis
 	docker compose --project-directory sse-api up -d

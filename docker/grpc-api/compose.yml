@@ -1,6 +1,6 @@
 services:
-  grpc-microservice:
-    container_name: grpc-microservice
+  eric-grpc-service:
+    container_name: eric-grpc-service
     image: eric-api-grpc
     build:
       context: ../..
