@@ -87,7 +87,7 @@ async def json_events(events: AsyncIterable[dict]) -> AsyncIterable[dict]:
         yield {**event, 'data': data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)}
 
 
-@app.get("/stream/{channel_id}/{listener_id}")
+@app.get("/stream/{channel_id:path}/{listener_id}")
 async def stream(request: Request, channel_id: str, listener_id: str):
     """
     Opens a connection given a channel id and a listener id.
@@ -103,12 +103,12 @@ async def stream(request: Request, channel_id: str, listener_id: str):
     return EventSourceResponse(json_events(channels.get_channel(channel_id).message_stream(listener_id)))
 
 
-@app.delete("/listener/{channel_id}/{listener_id}")
+@app.delete("/listener/{channel_id:path}/{listener_id}")
 async def delete_listener(channel_id: str, listener_id: str):
     channels.remove_listener(channel_id, listener_id)
 
 
-@app.delete("/channel/{channel_id}")
+@app.delete("/channel/{channel_id:path}")
 async def delete_channel(channel_id: str):
     channels.delete_channel(channel_id)
 
