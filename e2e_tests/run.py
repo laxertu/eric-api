@@ -1,5 +1,6 @@
 import json
 import sys
+from urllib.parse import quote
 
 from requests import get, post, put, delete, HTTPError
 
@@ -133,5 +134,19 @@ delete_channel(ch_id_4)
 
 channels_and_listeners = get(f'{API_HOST}/').json()
 assert channels_and_listeners == {}
+
+# Channel ids can contain slashes, encoded or not in the path
+ch_id_5 = 'a/b c'
+assert post(f'{API_HOST}/channel/create', params={'channel_id': ch_id_5}).json() == {'channel_id': ch_id_5}
+for path_id in [quote(ch_id_5, safe=''), ch_id_5]:
+    listener_id_5 = subscribe(ch_id_5)
+    assert broadcast(ch_id_5, 'test', 'slash').status_code == 200
+    assert broadcast(ch_id_5, 'stop', 'stop').status_code == 200
+    assert do_stream(path_id, listener_id_5) == ['slash']
+    delete_listener(path_id, listener_id_5)
+    assert get(f'{API_HOST}/').json() == {ch_id_5: []}
+
+delete_channel(quote(ch_id_5, safe=''))
+assert get(f'{API_HOST}/').json() == {}
 
 print("OK")
