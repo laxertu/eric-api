@@ -49,6 +49,32 @@ API documentation is available at http://127.0.0.1:8000/docs by default.
 
 See the corresponding [uvicorn configuration](https://uvicorn.dev/deployment/#running-from-the-command-line).
 
+#### REST client example
+
+```bash
+API=http://127.0.0.1:8000
+
+curl -X POST "$API/channel/create?channel_id=news"    # {"channel_id":"news"}
+curl -X POST "$API/subscribe?channel_id=news"         # {"listener_id":"..."}
+LISTENER=...    # The listener_id returned by subscribe
+
+# To every listener of the channel
+curl -X POST "$API/broadcast?channel_id=news" \
+     -H 'Content-Type: application/json' -d '{"type": "greeting", "payload": "hello"}'
+
+# To one listener
+curl -X POST "$API/dispatch?channel_id=news&listener_id=$LISTENER" \
+     -H 'Content-Type: application/json' -d '{"type": "farewell", "payload": "bye"}'
+
+# Streams events until it's interrupted, e.g. with Ctrl+C: first greeting, then farewell
+curl -N "$API/stream/news/$LISTENER"
+
+curl -X DELETE "$API/channel/news"
+```
+
+Without `channel_id`, `/channel/create` generates an id. Unknown channels and listeners get a 400 or, with Redis
+persistence, a 404 if the channel isn't found there either.
+
 ### gRPC server
 
     eric-grpc
