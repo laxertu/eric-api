@@ -1,62 +1,60 @@
 A ready-to-use SSE messaging microservice implementation.
 
-Introduction
-=
-
-Backend documentation https://laxertu.github.io/eric/docs.html  
-
-REST services rely on FastApi + Uvicorn. gRPC is supported too (see below)
+It exposes [eric-sse](https://laxertu.github.io/eric/docs.html) channels through a REST API (FastApi + Uvicorn) or a
+gRPC server.
 
 Features:
 * channel subscription
 * broadcasting
-* message deliver to one client
+* message delivery to one client
 * SSE compliant streaming
+* optional Redis persistence
 
-Installation
-============
+## Docker
 
-**Docker**
-=
-
-
-[Here](https://github.com/laxertu/eric-api/tree/master/docker) you can find a couple of prefabs for redis and api itself
-
-Services exposed are
-
-http://127.0.0.1:5540/ Redis Insights. Host to use when creating dbs has to be "eric-redis-storage", as per service definition
-http://127.0.0.1:8000/docs Swagger (REST API, `sse-api`)
-127.0.0.1:50051 gRPC server (`grpc-api`)
-
-Choose which API to run, from the docker directory:
+The [docker](https://github.com/laxertu/eric-api/tree/master/docker) directory has ready-made setups for Redis and for
+each API. Choose which API to run, from that directory:
 
     make build-rest && make start-rest    # REST API, eric-rest-service container
     make build-grpc && make start-grpc    # gRPC server, eric-grpc-service container
 
-Both start Redis too; `make stop-rest` / `make stop-grpc` stop them. Images are built from local sources (build
-context is the repository root). Each one has its own `.eric-api.env` in its directory.
+| Service | Address |
+| --- | --- |
+| REST API | http://127.0.0.1:8000/docs (Swagger) |
+| gRPC server | `127.0.0.1:50051` |
+| Redis Insight (optional) | http://127.0.0.1:5540/ |
 
+Both start Redis too, in the `eric-redis-storage` container. `make stop-rest` / `make stop-grpc` stop the API only:
+Redis keeps running.
 
-Pip
-=
+Redis Insight is not started by default. Start it with the command below, and use `eric-redis-storage` as host when
+adding the database:
+
+    docker compose --project-directory redis up -d redis-insight
+
+Images are built from local sources (build context is the repository root). Each API has its own `.eric-api.env` in its
+directory, copied into the image: build it again after changing it.
+
+## Pip
+
+Requires Python 3.10 or 3.11.
 
     pip install eric-api
 
-**Start REST webserver**
+### REST server
 
     uvicorn eric_api:app
 
+API documentation is available at http://127.0.0.1:8000/docs by default.
 
-API documentation is available at http://127.0.0.1:8000/docs by default
+See the corresponding [uvicorn configuration](https://uvicorn.dev/deployment/#running-from-the-command-line).
 
-See correspondant uvicorn configuration https://www.uvicorn.org/deployment/#running-from-the-command-line 
-
-**Start gRPC server**
+### gRPC server
 
     eric-grpc
 
 or `python eric_grpc_server.py` from sources. It exposes the same endpoints as the REST API as the `eric_api.EricApi`
-gRPC service, defined in [eric_grpc/eric_api.proto](eric_grpc/eric_api.proto). Message payloads and event data are
+gRPC service, defined in [eric_grpc/eric_api.proto](https://github.com/laxertu/eric-api/blob/master/eric_grpc/eric_api.proto). Message payloads and event data are
 `google.protobuf.Value` (any JSON value; note that JSON numbers come out as doubles). Errors map to
 `INVALID_ARGUMENT` (unknown channel / listener), `NOT_FOUND` and `INTERNAL`.
 
@@ -65,7 +63,7 @@ It listens on `[::]:50051` by default, configurable with
     GRPC_HOST=[host]
     GRPC_PORT=[port]
 
-**gRPC client example**
+#### gRPC client example
 
 Client stubs are in the `eric_grpc` package:
 
@@ -107,39 +105,34 @@ After editing the proto, regenerate the stubs with (grpcio-tools is a dev depend
 
     python -m grpc_tools.protoc -I. --python_out=. --pyi_out=. --grpc_python_out=. eric_grpc/eric_api.proto
 
-**Bug Tracker**: https://github.com/laxertu/eric-api/issues
+## Configuration
 
-
-
-
-Environment setup
-=
-
-Configuration file is **/.eric-api.env**
-
+Both servers read a `.eric-api.env` file in the directory they are started from. All settings are optional, and
+environment variables with the same names take precedence over the file.
 
 **Logging**
 
-Setup logging level
-
-Activate it by setting .eric-api.env LOGLEVEL variable according to literals supported by python logger, for example:
+`LOGLEVEL` is one of the level names of Python's logging module, `INFO` by default:
 
     LOGLEVEL=DEBUG
 
-**LOGGING_CHANNEL** activates a channel identified by its value that receive broadcasts from logger used in the API. You can enable it
-if you want to open a real time SSE alerting service.
+`LOGGING_CHANNEL` creates a channel with the given id, that receives the API's logs as broadcasts. Enable it if you want
+a real time SSE alerting service:
 
     LOGGING_CHANNEL=logging_channel_id
 
-**Redis persistence support**   
+**Redis persistence**
 
-Setup it with the following:
+By default, channels and messages are kept in memory and lost when the server stops. To keep them in Redis:
 
     QUEUES_FACTORY=redis
 
-Redis host is configured by  
+The connection is configured by the following, shown with their default values:
 
-    REDIS_HOST=[host to use]
-    REDIS_PORT=[port]
-    REDIS_DB=[db number]
+    REDIS_HOST=127.0.0.1
+    REDIS_PORT=6379
+    REDIS_DB=0
 
+## Bug tracker
+
+https://github.com/laxertu/eric-api/issues
