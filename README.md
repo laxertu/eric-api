@@ -37,7 +37,7 @@ directory, copied into the image: build it again after changing it.
 
 ## Pip
 
-Requires Python 3.10 or 3.11.
+Requires Python 3.10 or later. Tested up to 3.14.
 
     pip install eric-api
 

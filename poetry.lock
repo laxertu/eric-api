@@ -47,20 +47,6 @@ files = [
 ]
 
 [[package]]
-name = "asyncio"
-version = "3.4.3"
-description = "reference implementation of PEP 3156"
-optional = false
-python-versions = "*"
-groups = ["main"]
-files = [
-    {file = "asyncio-3.4.3-cp33-none-win32.whl", hash = "sha256:b62c9157d36187eca799c378e572c969f0da87cd5fc42ca372d92cdb06e7e1de"},
-    {file = "asyncio-3.4.3-cp33-none-win_amd64.whl", hash = "sha256:c46a87b48213d7464f22d9a497b9eef8c1928b68320a2fa94240f969f6fec08c"},
-    {file = "asyncio-3.4.3-py3-none-any.whl", hash = "sha256:c4d18b22701821de07bd6aea8b53d21449ec0ec5680645e5317062ea21817d2d"},
-    {file = "asyncio-3.4.3.tar.gz", hash = "sha256:83360ff8bc97980e4ff25c964c7bd3923d333d177aa4f7fb736b019f26c7cb41"},
-]
-
-[[package]]
 name = "certifi"
 version = "2025.8.3"
 description = "Python package for providing Mozilla's CA Bundle."
@@ -218,31 +204,30 @@ python-dotenv = "*"
 
 [[package]]
 name = "eric-redis-queues"
-version = "3.1.2"
+version = "3.1.3"
 description = "Redis support for eric-sse"
 optional = false
-python-versions = "<3.12,>=3.10"
+python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "eric_redis_queues-3.1.2-py3-none-any.whl", hash = "sha256:7f119cd453fe019fc164fc34a98acefbd4a25e8828868540b8319e1b300b75f9"},
-    {file = "eric_redis_queues-3.1.2.tar.gz", hash = "sha256:6309420c483f87c80ec2b979f4c64bddde26d4a493b4975d51f2e765d4863c47"},
+    {file = "eric_redis_queues-3.1.3-py3-none-any.whl", hash = "sha256:59e032767d539efad80d9898c48ca2dc0e28efd6606efabb05a01c97acc6f80c"},
+    {file = "eric_redis_queues-3.1.3.tar.gz", hash = "sha256:760b5f1adc13b7790e7438fd2585deb501a98a4aa8266cf5cfdb6617354eec0d"},
 ]
 
 [package.dependencies]
-asyncio = ">=3.4.3,<3.4.4"
 eric-sse = ">=3.0.1,<4"
 redis = "6.2.0"
 
 [[package]]
 name = "eric-sse"
-version = "3.1.0"
+version = "3.1.1"
 description = "A lightweight message dispatcher based on SSE protocol data transfer objects format"
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "eric_sse-3.1.0-py3-none-any.whl", hash = "sha256:ade8c5e1968fce25946994f4389da051194bfbdd3967d4963f657d4412c1d2b8"},
-    {file = "eric_sse-3.1.0.tar.gz", hash = "sha256:637b7be7f289316c6bdbca7ddbff8c5cded9fd07620e715c4c17f447fa323d6b"},
+    {file = "eric_sse-3.1.1-py3-none-any.whl", hash = "sha256:556870e583cee2356685e548b57d1961127d750593b90696b796b007fa792221"},
+    {file = "eric_sse-3.1.1.tar.gz", hash = "sha256:c8a238a742264823cb164eec515606ba48f295bd9b24b2d44fecd0dbb5262f78"},
 ]
 
 [[package]]
@@ -833,5 +818,5 @@ standard = ["colorama (>=0.4)", "httptools (>=0.6.3)", "python-dotenv (>=0.13)",
 
 [metadata]
 lock-version = "2.1"
-python-versions = ">=3.10,<3.12"
-content-hash = "37ae9fcbd76e635ff77df7b127eeb009d6ef6e7f8af3966f97f2599bb337dd8a"
+python-versions = ">=3.10"
+content-hash = "dfcc0eb3e680aa8febdfff0f6d63ae2ad7c4b05035217ecba4fd88a00c4e5a50"
