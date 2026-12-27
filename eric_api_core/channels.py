@@ -1,13 +1,14 @@
 """
 Operations of both servers on channels and listeners.
 
-With Redis, coroutines run their work in threads, see :mod:`eric_api_core.workers`. In memory there is nothing to wait
-for, so they run it at once. Functions starting with an underscore do the work, and block: call them from a worker only.
+With Redis, most of the work blocks until it answers, so coroutines run it in threads. In memory there is nothing to wait
+for, so they run it at once. Functions starting with an underscore do the work, and block: don't call them from coroutines.
 """
 import asyncio
 import functools
+from concurrent.futures import ThreadPoolExecutor
 from os import getenv
-from typing import AsyncIterable, Callable
+from typing import AsyncIterable, Callable, Iterable
 
 from eric_sse.connection import Connection
 from eric_sse.exception import InvalidChannelException, InvalidConnectionException, ItemNotFound
@@ -20,9 +21,12 @@ from eric_redis_queues import RedisConnection
 from eric_redis_queues.repository import redis_channel_repository_builder
 
 from eric_api_core.logging import logger
-from eric_api_core.workers import channels_worker, push_workers
 
 channel_container = ChannelContainer()
+
+# A single thread for everything that changes which channels and listeners the server knows, and for broadcasts. One thing
+# at a time, so it needs no locks, and broadcasts keep their order
+channels_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='channels')
 
 # Set by activate_redis(): read it through the module, not with `from eric_api_core.channels import channel_repository`
 channel_repository: ChannelRepositoryInterface[SSEChannel] | None = None
@@ -59,15 +63,6 @@ def _new_channel(channel_id: str | None = None) -> SSEChannel:
     if channel_repository is not None:
         return channel_repository.create({'channel_id': channel_id})
     return SSEChannel(channel_id=channel_id)
-
-
-# Below functions are to allow external updates to Redis db (other clients) are detected y handled
-def _refresh_channels():
-    if channel_repository is not None:
-        registered_ids = set(channel_container.get_all_ids())
-        for persisted_channel in channel_repository.load_all():
-            if persisted_channel.id not in registered_ids:
-                channel_container.register(persisted_channel)
 
 
 def _get_channel(channel_id: str) -> SSEChannel:
@@ -116,11 +111,16 @@ def _update_connections(channel: SSEChannel):
     connections_repository = channel_repository.connections_repository
     stored_ids = _stored_listener_ids(channel.id)
     known_ids = {connection.id for connection in channel.get_connections()}
-    for connection_id in stored_ids - known_ids:
+    new_ids = stored_ids - known_ids
+    if len(new_ids) == 1:
         try:
-            channel.register_connection(connections_repository.load_one(channel.id, connection_id))
+            channel.register_connection(connections_repository.load_one(channel.id, *new_ids))
         except ItemNotFound:
             pass  # Deleted meanwhile
+    elif new_ids:  # Loading all of them makes fewer calls than loading some one by one
+        for connection in connections_repository.load_all(channel.id):
+            if connection.id in new_ids:
+                channel.register_connection(connection)
     for connection_id in known_ids - stored_ids:
         channel.remove_connection(connection_id)
 
@@ -156,20 +156,45 @@ def open_channel(channel_id: str):
         _create_channel(channel_id)
 
 
-@_in_channels_worker
-def get_channel_ids() -> list[str]:
-    _refresh_channels()
-    return list(channel_container.get_all_ids())
+def _in_known_order(stored_ids: Iterable[str], known_ids: Iterable[str]) -> list[str]:
+    """Redis doesn't keep the order of creation: this server knows it for what was created through it. The others go last"""
+    stored_ids = dict.fromkeys(stored_ids)
+    known_ids = [known_id for known_id in known_ids if known_id in stored_ids]
+    return list(dict.fromkeys([*known_ids, *stored_ids]))
 
 
-@_in_channels_worker
-def get_state() -> dict[str, list[str]]:
+def _stored_channel_ids() -> list[str]:
+    return _in_known_order(channel_repository.load_ids(), list(channel_container.get_all_ids()))
+
+
+def _stored_state() -> dict[str, list[str]]:
+    state = {}
+    for channel_id in _stored_channel_ids():
+        try:
+            known_ids = [connection.id for connection in channel_container.get(channel_id).get_connections()]
+        except InvalidChannelException:
+            known_ids = []
+        state[channel_id] = _in_known_order(channel_repository.connections_repository.load_ids(channel_id), known_ids)
+    return state
+
+
+# With Redis, the following ones return what is stored, as other servers add and delete channels and listeners too. They
+# change nothing, so they don't need the channels worker, and broadcasts don't wait for them
+
+async def get_channel_ids() -> list[str]:
+    if channel_repository is None:
+        return list(channel_container.get_all_ids())
+    return await asyncio.to_thread(_stored_channel_ids)
+
+
+async def get_state() -> dict[str, list[str]]:
     """Channels ids with their listeners ids"""
-    _refresh_channels()
-    return {
-        channel_id: [c.id for c in channel_container.get(channel_id).get_connections()]
-        for channel_id in channel_container.get_all_ids()
-    }
+    if channel_repository is None:
+        return {
+            channel_id: [c.id for c in channel_container.get(channel_id).get_connections()]
+            for channel_id in channel_container.get_all_ids()
+        }
+    return await asyncio.to_thread(_stored_state)
 
 
 @_in_channels_worker
@@ -224,11 +249,7 @@ async def dispatch(channel_id: str, listener_id: str, msg: MessageContract):
     except (InvalidChannelException, InvalidConnectionException):
         await _load_connection(channel_id, listener_id)
         channel = channel_container.get(channel_id)
-
-    if channel_repository is None:
-        channel.dispatch(listener_id, msg)
-    else:
-        await asyncio.get_running_loop().run_in_executor(push_workers, channel.dispatch, listener_id, msg)
+    await channel.dispatch_async(listener_id, msg)
 
 
 async def open_stream(channel_id: str, listener_id: str) -> AsyncIterable[dict]:
