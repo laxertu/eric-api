@@ -112,9 +112,12 @@ def create_channel(channel_id: str | None = None) -> SSEChannel:
 def subscribe(channel_id: str) -> str:
     """Returns the id of the created listener"""
     my_channel = get_channel(channel_id)
+    if channel_repository is not None:
+        channel_repository.load_one(channel_id)  # Raises an ItemNotFound if another server deleted it
     connection = my_channel.add_connection()
     if channel_repository is not None:
-        channel_repository.persist(my_channel)
+        # Not the whole channel: that would delete the listeners added by other servers, unknown to this one
+        channel_repository.connections_repository.persist(channel_id, connection)
     # In eric-sse 3 connections are what channels address: their id is exposed as listener id for compatibility
     return connection.id
 
@@ -123,7 +126,7 @@ def remove_listener(channel_id: str, listener_id: str):
     channel_object = get_channel(channel_id)
     channel_object.remove_connection(listener_id)
     if channel_repository is not None:
-        channel_repository.persist(channel_object)
+        channel_repository.connections_repository.delete(channel_id, listener_id)
 
 
 def delete_channel(channel_id: str):
