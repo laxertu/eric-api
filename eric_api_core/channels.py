@@ -10,7 +10,6 @@ from concurrent.futures import ThreadPoolExecutor
 from os import getenv
 from typing import AsyncIterable, Callable, Iterable
 
-from eric_sse.connection import Connection
 from eric_sse.exception import InvalidChannelException, InvalidConnectionException, ItemNotFound
 from eric_sse.interfaces import ChannelRepositoryInterface
 from eric_sse.message import MessageContract
@@ -65,70 +64,57 @@ def _new_channel(channel_id: str | None = None) -> SSEChannel:
     return SSEChannel(channel_id=channel_id)
 
 
-def _get_channel(channel_id: str) -> SSEChannel:
-    try:
+def _get_channel(channel_id: str, load_new_listeners: bool = True) -> SSEChannel:
+    """
+    The channel as it is stored, whatever other servers have done with it. Every operation has to start here, so that its
+    answer doesn't depend on the server that gets the request. Only messages to a known listener don't, to be faster.
+
+    Raises an ItemNotFound with Redis, or an InvalidChannelException in memory, if it doesn't exist.
+
+    :param load_new_listeners: False if the operation doesn't need the listeners added by other servers.
+    """
+    if channel_repository is None:
         return channel_container.get(channel_id)
+    try:
+        channel = channel_container.get(channel_id)
     except InvalidChannelException:
-        if channel_repository is not None:
-            logger.debug(f'No channel found with id {channel_id}. Reading from persistence layer')
-            channel_container.register(channel_repository.load_one(channel_id))
-            return channel_container.get(channel_id)
-        raise
+        channel = channel_repository.load_one(channel_id)
+        channel_container.register(channel)
+        return channel
 
-
-def _stored_listener_ids(channel_id: str) -> set[str]:
-    """Raises an ItemNotFound, and forgets the channel, if another server deleted it"""
-    ids = set(channel_repository.connections_repository.load_ids(channel_id))
-    if not ids:  # Loading the channel tells if it exists, and without listeners it is cheap
+    # The same object is updated: open streams use it, and replacing it would leave them out of deletions
+    stored_ids = set(channel_repository.connections_repository.load_ids(channel_id))
+    if not stored_ids:  # Loading the channel tells if it exists, and without listeners it is cheap
         try:
             channel_repository.load_one(channel_id)
         except ItemNotFound:
-            channel_container.rm(channel_id)
+            _forget_channel(channel)
             raise
-    return ids
-
-
-def _get_connection(channel_id: str, connection_id: str) -> Connection:
-    selected_channel = _get_channel(channel_id)
-    try:
-        return selected_channel.get_connection(connection_id)
-    except InvalidConnectionException:
-        if channel_repository is None:
-            raise
-        logger.debug(f'No connection with id {connection_id}. Reading from persistence layer')
-        try:
-            connection = channel_repository.connections_repository.load_one(channel_id, connection_id)
-        except ItemNotFound:
-            _stored_listener_ids(channel_id)
-            raise InvalidConnectionException(f'Invalid connection {connection_id}') from None
-        # Added to the same channel object: open streams use it, and replacing it would leave them out of deletions
-        selected_channel.register_connection(connection)
-        return connection
-
-
-def _update_connections(channel: SSEChannel):
-    """Adds and removes the listeners that other servers added and removed. Loads only the new ones"""
-    connections_repository = channel_repository.connections_repository
-    stored_ids = _stored_listener_ids(channel.id)
     known_ids = {connection.id for connection in channel.get_connections()}
-    new_ids = stored_ids - known_ids
-    if len(new_ids) == 1:
-        try:
-            channel.register_connection(connections_repository.load_one(channel.id, *new_ids))
-        except ItemNotFound:
-            pass  # Deleted meanwhile
-    elif new_ids:  # Loading all of them makes fewer calls than loading some one by one
-        for connection in connections_repository.load_all(channel.id):
-            if connection.id in new_ids:
-                channel.register_connection(connection)
     for connection_id in known_ids - stored_ids:
         channel.remove_connection(connection_id)
+    if load_new_listeners:
+        _load_connections(channel, stored_ids - known_ids)
+    return channel
 
 
-def _broadcast(channel: SSEChannel, msg: MessageContract):
-    if channel_repository is not None:
-        _update_connections(channel)
-    channel.broadcast(msg)
+def _load_connections(channel: SSEChannel, connection_ids: set[str]):
+    connections_repository = channel_repository.connections_repository
+    if len(connection_ids) == 1:
+        try:
+            channel.register_connection(connections_repository.load_one(channel.id, *connection_ids))
+        except ItemNotFound:
+            pass  # Deleted meanwhile
+    elif connection_ids:  # Loading all of them makes fewer calls than loading some one by one
+        for connection in connections_repository.load_all(channel.id):
+            if connection.id in connection_ids:
+                channel.register_connection(connection)
+
+
+def _forget_channel(channel: SSEChannel):
+    for connection in channel.get_connections():
+        channel.remove_connection(connection.id)  # Ends its stream
+    channel_container.rm(channel.id)
 
 
 def _channel_exists(channel_id: str) -> bool:
@@ -206,10 +192,7 @@ def create_channel(channel_id: str | None = None) -> str:
 @_in_channels_worker
 def subscribe(channel_id: str) -> str:
     """Returns the id of the created listener"""
-    my_channel = _get_channel(channel_id)
-    if channel_repository is not None:
-        _stored_listener_ids(channel_id)  # Raises an ItemNotFound if another server deleted it
-    connection = my_channel.add_connection()
+    connection = _get_channel(channel_id, load_new_listeners=False).add_connection()
     if channel_repository is not None:
         # Not the whole channel: that would delete the listeners added by other servers, unknown to this one
         channel_repository.connections_repository.persist(channel_id, connection)
@@ -219,42 +202,47 @@ def subscribe(channel_id: str) -> str:
 
 @_in_channels_worker
 def remove_listener(channel_id: str, listener_id: str):
-    channel_object = _get_channel(channel_id)
-    channel_object.remove_connection(listener_id)
+    _get_channel(channel_id).remove_connection(listener_id)
     if channel_repository is not None:
         channel_repository.connections_repository.delete(channel_id, listener_id)
 
 
 @_in_channels_worker
 def delete_channel(channel_id: str):
+    channel = _get_channel(channel_id, load_new_listeners=False)
     if channel_repository is not None:
         channel_repository.delete(channel_id)
-    channel_container.rm(channel_id)
+    _forget_channel(channel)
 
 
 @_in_channels_worker
 def broadcast(channel_id: str, msg: MessageContract):
-    _broadcast(_get_channel(channel_id), msg)
+    _get_channel(channel_id).broadcast(msg)
 
 
 @_in_channels_worker
-def _load_connection(channel_id: str, listener_id: str):
-    _get_connection(channel_id, listener_id)
+def _check_listener(channel_id: str, listener_id: str):
+    """Loads it if it is new. Raises an InvalidConnectionException if it doesn't exist"""
+    _get_channel(channel_id).get_connection(listener_id)
 
 
 async def dispatch(channel_id: str, listener_id: str, msg: MessageContract):
+    """
+    Known listeners are not looked up in Redis, that would take 3 round trips instead of 1. So, if another server has
+    deleted one of them, its messages are lost without an error until this server uses the channel for anything else.
+    """
     try:
         channel = channel_container.get(channel_id)
         channel.get_connection(listener_id)
     except (InvalidChannelException, InvalidConnectionException):
-        await _load_connection(channel_id, listener_id)
+        await _check_listener(channel_id, listener_id)
         channel = channel_container.get(channel_id)
     await channel.dispatch_async(listener_id, msg)
 
 
 async def open_stream(channel_id: str, listener_id: str) -> AsyncIterable[dict]:
     """Events of a listener. Raises the errors of unknown channels and listeners at once, not when it is iterated"""
-    await _load_connection(channel_id, listener_id)
+    await _check_listener(channel_id, listener_id)
     return channel_container.get(channel_id).message_stream(listener_id)
 
 
@@ -266,7 +254,7 @@ def broadcast_log(channel_id: str, msg: MessageContract):
     """
     def broadcast_if_exists():
         try:
-            _broadcast(channel_container.get(channel_id), msg)
+            _get_channel(channel_id).broadcast(msg)
         except (InvalidChannelException, ItemNotFound):
             pass
 
