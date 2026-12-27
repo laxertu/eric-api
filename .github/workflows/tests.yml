@@ -61,7 +61,15 @@ jobs:
       - name: gRPC tests
         run: timeout 60 python -m e2e_tests.run_grpc
 
+      # A second REST server, on the same Redis database as the first one
+      - name: Shared storage tests
+        if: matrix.storage == 'redis'
+        run: |
+          (cd "$RUNNER_TEMP" && REDIS_DB=0 nohup uvicorn eric_api:app --port 8001 > rest2.log 2>&1 &)
+          curl -sS --fail --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8001/channels
+          timeout 60 python -m e2e_tests.run_shared_storage http://127.0.0.1:8000 http://127.0.0.1:8001
+
       - name: Servers logs
         if: failure()
         working-directory: ${{ runner.temp }}
-        run: tail -n +1 rest.log grpc.log
+        run: tail -n +1 *.log
