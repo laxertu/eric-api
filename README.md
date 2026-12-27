@@ -78,6 +78,8 @@ Without `channel_id`, `/channel/create` generates an id. Unknown channels and li
 persistence, a 404 if the channel isn't found there either. Creating a channel with the id of an existing one gets a 400,
 also if it was created by another server sharing the same Redis database.
 
+Deleting a listener, or its channel, ends its stream with an `error` event.
+
 ### gRPC server
 
     eric-grpc
@@ -163,7 +165,11 @@ The connection is configured by the following, shown with their default values:
     REDIS_DB=0
 
 Several servers, REST or gRPC, can share the same database: messages sent through one of them reach the listeners added
-through any other.
+through any other, and requests get the same answer from all of them. With two exceptions, when a listener or its channel
+is deleted through another server:
+
+* messages dispatched to it may get a 200 and be lost;
+* its open stream doesn't end at once, only when its server uses the channel again, e.g. for a broadcast.
 
 If Redis doesn't answer in 5 seconds, requests that need it get a 500, or `INTERNAL` in gRPC. A message sent by one of
 them may have been delivered or not.

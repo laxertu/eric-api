@@ -125,6 +125,31 @@ with get(f'{SECOND_HOST}/stream/{channel_id}/{streamed_listener}', stream=True, 
     assert delete(f'{SECOND_HOST}/listener/{channel_id}/{streamed_listener}').status_code == 200
     assert 'InvalidConnectionException' in stream.text  # Raises a timeout if the stream doesn't end
 
+# Answers don't depend on the server that gets the request, whatever the other one has done
+other_channel = f'shared/{uuid4()}'
+assert create_channel(FIRST_HOST, other_channel).status_code == 200
+kept_listener = subscribe(SECOND_HOST, other_channel)  # From now on, both servers know the channel
+other_listener = subscribe(FIRST_HOST, other_channel)
+
+response = delete(f'{SECOND_HOST}/listener/{other_channel}/{other_listener}')
+assert response.status_code == 200, f'Listener of the other server not deleted: {response.status_code} {response.text}'
+assert get(f'{FIRST_HOST}/').json()[other_channel] == [kept_listener]
+for host in (FIRST_HOST, SECOND_HOST):
+    assert delete(f'{host}/listener/{other_channel}/{other_listener}').status_code == 400
+    assert get(f'{host}/stream/{other_channel}/{other_listener}', timeout=5).status_code == 400
+
+assert delete(f'{FIRST_HOST}/channel/{other_channel}').status_code == 200
+for host in (FIRST_HOST, SECOND_HOST):
+    assert delete(f'{host}/channel/{other_channel}').status_code == 404
+    assert get(f'{host}/stream/{other_channel}/{kept_listener}', timeout=5).status_code == 404
+
+assert create_channel(FIRST_HOST, other_channel).status_code == 200
+response = delete(f'{SECOND_HOST}/channel/{other_channel}')
+assert response.status_code == 200, f'Channel of the other server not deleted: {response.status_code} {response.text}'
+assert create_channel(FIRST_HOST, other_channel).status_code == 200, 'A deleted channel can be created again'
+assert get(f'{FIRST_HOST}/').json()[other_channel] == []
+assert delete(f'{SECOND_HOST}/channel/{other_channel}').status_code == 200
+
 # While Redis doesn't answer, a server still attends requests that don't need it
 with ThreadPoolExecutor(3) as clients:
     Redis(host=getenv('REDIS_HOST', '127.0.0.1'), port=int(getenv('REDIS_PORT', '6379'))).client_pause(1000)

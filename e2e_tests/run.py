@@ -149,4 +149,10 @@ for path_id in [quote(ch_id_5, safe=''), ch_id_5]:
 delete_channel(quote(ch_id_5, safe=''))
 assert get(f'{API_HOST}/').json() == {}
 
+# Deleting a channel ends its streams
+ch_id_6 = create_channel()
+with get(f'{API_HOST}/stream/{ch_id_6}/{subscribe(ch_id_6)}', stream=True, timeout=10) as stream:
+    delete_channel(ch_id_6)
+    assert 'InvalidConnectionException' in stream.text  # Raises a timeout if the stream doesn't end
+
 print("OK")
