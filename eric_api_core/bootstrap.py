@@ -11,8 +11,7 @@ _bootstrapped = False
 
 def activate_logging_channel(channel_id: str):
     if channel_id not in channels.channel_container.get_all_ids():
-        logging_channel = channels.new_channel(channel_id)
-        channels.channel_container.register(logging_channel)
+        logging_channel = channels.create_channel(channel_id)
     else:
         logging_channel = channels.channel_container.get(channel_id)
 
