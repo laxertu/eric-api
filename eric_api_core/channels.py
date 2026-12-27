@@ -1,6 +1,6 @@
 from os import getenv
 
-from eric_sse.exception import InvalidChannelException, InvalidConnectionException
+from eric_sse.exception import InvalidChannelException, InvalidConnectionException, ItemNotFound
 from eric_sse.interfaces import ChannelRepositoryInterface
 from eric_sse.prefabs import SSEChannel
 from eric_sse.servers import ChannelContainer
@@ -90,7 +90,18 @@ def get_state() -> dict[str, list[str]]:
     }
 
 
+def _channel_exists(channel_id: str) -> bool:
+    try:
+        get_channel(channel_id)
+    except (InvalidChannelException, ItemNotFound):
+        return False
+    return True
+
+
 def create_channel(channel_id: str | None = None) -> SSEChannel:
+    # Looks in Redis too: persisting a channel created by another server would delete its listeners
+    if channel_id is not None and _channel_exists(channel_id):
+        raise InvalidChannelException(f'Channel with id {channel_id} already exists')
     created_channel = new_channel(channel_id)
     channel_container.register(created_channel)
     if channel_repository is not None:

@@ -75,7 +75,8 @@ curl -X DELETE "$API/channel/news"
 Text payloads are streamed as they are, any other payload as JSON.
 
 Without `channel_id`, `/channel/create` generates an id. Unknown channels and listeners get a 400 or, with Redis
-persistence, a 404 if the channel isn't found there either.
+persistence, a 404 if the channel isn't found there either. Creating a channel with the id of an existing one gets a 400,
+also if it was created by another server sharing the same Redis database.
 
 ### gRPC server
 
