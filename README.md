@@ -162,6 +162,9 @@ The connection is configured by the following, shown with their default values:
     REDIS_PORT=6379
     REDIS_DB=0
 
+Several servers, REST or gRPC, can share the same database: messages sent through one of them reach the listeners added
+through any other.
+
 ## Bug tracker
 
 https://github.com/laxertu/eric-api/issues

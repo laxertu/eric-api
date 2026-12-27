@@ -1,3 +1,4 @@
+import functools
 import logging
 from os import getenv
 
@@ -10,12 +11,8 @@ _bootstrapped = False
 
 
 def activate_logging_channel(channel_id: str):
-    if channel_id not in channels.channel_container.get_all_ids():
-        logging_channel = channels.create_channel(channel_id)
-    else:
-        logging_channel = channels.channel_container.get(channel_id)
-
-    logger.addHandler(EricHandler(logging_channel))
+    channels.open_channel(channel_id)
+    logger.addHandler(EricHandler(functools.partial(channels.broadcast_log, channel_id)))
     logger.debug('logging channel activated')
 
 

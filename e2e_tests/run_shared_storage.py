@@ -4,10 +4,16 @@ End to end tests for servers sharing the same Redis database, e.g. REST and gRPC
 Run against two running REST servers:
 
     python -m e2e_tests.run_shared_storage http://127.0.0.1:8000 http://127.0.0.1:8001
+
+Redis is the one of REDIS_HOST and REDIS_PORT. WARNING: it is paused for a second, for all its clients.
 """
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from os import getenv
 from uuid import uuid4
 
+from redis import Redis
 from requests import delete, get, post
 from sseclient import SSEClient
 
@@ -74,9 +80,53 @@ assert delete(f'{SECOND_HOST}/listener/{channel_id}/{removed_listener}').status_
 assert receive(SECOND_HOST, channel_id, first_listener) == first_listener
 assert receive(FIRST_HOST, channel_id, second_listener) == second_listener
 
+# Messages sent through a server reach the listeners added through the other one
+broadcast_listener = subscribe(FIRST_HOST, channel_id)
+response = post(f'{SECOND_HOST}/broadcast', params={'channel_id': channel_id}, json={'type': 'stop', 'payload': 'to all'})
+assert response.status_code == 200, response.text
+send_stop(FIRST_HOST, channel_id, broadcast_listener)  # Sent later: received first only if the broadcast is lost
+assert receive(FIRST_HOST, channel_id, broadcast_listener) == 'to all'
+
+dispatch_listener = subscribe(FIRST_HOST, channel_id)
+send_stop(SECOND_HOST, channel_id, dispatch_listener)
+assert receive(FIRST_HOST, channel_id, dispatch_listener) == dispatch_listener
+
+# Many first messages at once, to listeners that the server doesn't know yet
+new_listeners = [subscribe(FIRST_HOST, channel_id) for _ in range(20)]
+with ThreadPoolExecutor(len(new_listeners)) as clients:
+    list(clients.map(lambda listener: send_stop(SECOND_HOST, channel_id, listener), new_listeners))
+for new_listener in new_listeners:
+    assert receive(FIRST_HOST, channel_id, new_listener) == new_listener
+
+# Deleting a listener ends its stream, also if the server has met listeners of the other one meanwhile
+streamed_listener = subscribe(SECOND_HOST, channel_id)
+with get(f'{SECOND_HOST}/stream/{channel_id}/{streamed_listener}', stream=True, timeout=5) as stream:
+    send_stop(SECOND_HOST, channel_id, subscribe(FIRST_HOST, channel_id))
+    assert delete(f'{SECOND_HOST}/listener/{channel_id}/{streamed_listener}').status_code == 200
+    assert 'InvalidConnectionException' in stream.text  # Raises a timeout if the stream doesn't end
+
+# While Redis doesn't answer, a server still attends requests that don't need it
+with ThreadPoolExecutor(3) as clients:
+    Redis(host=getenv('REDIS_HOST', '127.0.0.1'), port=int(getenv('REDIS_PORT', '6379'))).client_pause(1000)
+    waiting = [
+        clients.submit(send_stop, FIRST_HOST, channel_id, first_listener),
+        clients.submit(post, f'{FIRST_HOST}/broadcast', params={'channel_id': channel_id}, json={'type': 'a', 'payload': 1}),
+        clients.submit(subscribe, FIRST_HOST, channel_id),
+    ]
+    time.sleep(0.2)
+    start = time.monotonic()
+    assert get(f'{FIRST_HOST}/openapi.json').status_code == 200
+    elapsed = time.monotonic() - start
+    assert elapsed < 0.4, f'Blocked by Redis for {elapsed:.2f} s'
+    assert not any(request.done() for request in waiting), 'Redis was not paused'
+    for request in waiting:
+        request.result()  # Attended when Redis is back
+
 # A channel deleted by a server has no new listeners in the other one
 assert delete(f'{FIRST_HOST}/channel/{channel_id}').status_code == 200
 response = post(f'{SECOND_HOST}/subscribe', params={'channel_id': channel_id})
 assert response.status_code == 404, f'Subscribed to a deleted channel: {response.status_code} {response.text}'
+response = post(f'{SECOND_HOST}/broadcast', params={'channel_id': channel_id}, json={'type': 'test', 'payload': None})
+assert response.status_code == 404, f'Broadcast to a deleted channel: {response.status_code} {response.text}'
 
 print("OK")
