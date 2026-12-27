@@ -36,10 +36,6 @@ Do it before users and permissions: deleting a listener has to cut its stream. D
 
 With Pub/Sub too, a message sent just before the notification arrives can be lost.
 
-## Release 2.5.0
-
-Not released yet: same answers from all the servers, and deleting a channel ends its streams (#15).
-
 ## Performance
 
 - **While Redis hangs, requests fail one after the other.** Work on channels runs in one thread, and each request waits for its

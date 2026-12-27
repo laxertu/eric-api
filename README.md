@@ -174,9 +174,9 @@ is deleted through another server:
 If Redis doesn't answer in 5 seconds, requests that need it get a 500, or `INTERNAL` in gRPC. A message sent by one of
 them may have been delivered or not.
 
-**Upgrading to 2.4 with Redis:** stop all the servers that share a database, upgrade them, and start them again. A 2.4
-server doesn't see the listeners that an older one adds meanwhile, and their messages are lost without an error. Stored
-channels and messages are kept.
+**Upgrading from a version before 2.4 with Redis:** stop all the servers that share a database, upgrade them, and start them
+again. Newer servers don't see the listeners that an older one adds meanwhile, and their messages are lost without an
+error. Stored channels and messages are kept.
 
 ## Bug tracker
 
