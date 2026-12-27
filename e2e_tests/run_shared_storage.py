@@ -91,6 +91,26 @@ dispatch_listener = subscribe(FIRST_HOST, channel_id)
 send_stop(SECOND_HOST, channel_id, dispatch_listener)
 assert receive(FIRST_HOST, channel_id, dispatch_listener) == dispatch_listener
 
+# Servers list what is stored, not only what they know: channels and listeners that the other one adds and deletes
+state = get(f'{SECOND_HOST}/').json()[channel_id]
+new_listener, other_channel = subscribe(FIRST_HOST, channel_id), f'shared/{uuid4()}'
+assert create_channel(FIRST_HOST, other_channel).status_code == 200
+assert sorted(get(f'{SECOND_HOST}/').json()[channel_id]) == sorted([*state, new_listener])
+assert other_channel in get(f'{SECOND_HOST}/channels').json()
+assert delete(f'{FIRST_HOST}/listener/{channel_id}/{new_listener}').status_code == 200
+assert delete(f'{FIRST_HOST}/channel/{other_channel}').status_code == 200
+assert sorted(get(f'{SECOND_HOST}/').json()[channel_id]) == sorted(state)
+assert other_channel not in get(f'{SECOND_HOST}/').json()
+assert other_channel not in get(f'{SECOND_HOST}/channels').json()
+
+# A broadcast finds many listeners that the server doesn't know yet
+new_listeners = [subscribe(FIRST_HOST, channel_id) for _ in range(5)]
+response = post(f'{SECOND_HOST}/broadcast', params={'channel_id': channel_id}, json={'type': 'stop', 'payload': 'to many'})
+assert response.status_code == 200, response.text
+for new_listener in new_listeners:
+    send_stop(FIRST_HOST, channel_id, new_listener)  # Received first only if the broadcast is lost
+    assert receive(FIRST_HOST, channel_id, new_listener) == 'to many'
+
 # Many first messages at once, to listeners that the server doesn't know yet
 new_listeners = [subscribe(FIRST_HOST, channel_id) for _ in range(20)]
 with ThreadPoolExecutor(len(new_listeners)) as clients:
