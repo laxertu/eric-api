@@ -50,7 +50,7 @@ async def get_channels(request: Request):
     """
     Returns a list of all channels ids
     """
-    return channels.get_channel_ids()
+    return await channels.get_channel_ids()
 
 
 @app.post("/channel/create")
@@ -58,7 +58,7 @@ async def create(channel_id: str | None = None):
     """
     Creates a new channel. Optionally, a channel id can be provided.
     """
-    return {"channel_id": channels.create_channel(channel_id).id}
+    return {"channel_id": await channels.create_channel(channel_id)}
 
 
 @app.post("/subscribe")
@@ -66,18 +66,18 @@ async def subscribe(channel_id: str) -> dict[str, str]:
     """
     Channel subscription endpoint. Returns id if listener created.
     """
-    return {"listener_id": channels.subscribe(channel_id)}
+    return {"listener_id": await channels.subscribe(channel_id)}
 
 
 @app.post("/broadcast")
 async def broadcast(channel_id: str, msg: MessageDto):
-    channels.broadcast(channel_id, msg.to_message())
+    await channels.broadcast(channel_id, msg.to_message())
     return None
 
 
 @app.post("/dispatch")
 async def send(channel_id: str, listener_id: str, msg: MessageDto):
-    channels.dispatch(channel_id, listener_id, msg.to_message())
+    await channels.dispatch(channel_id, listener_id, msg.to_message())
 
 
 async def json_events(events: AsyncIterable[dict]) -> AsyncIterable[dict]:
@@ -98,21 +98,19 @@ async def stream(request: Request, channel_id: str, listener_id: str):
 
     ***wget -q -S -O - 127.0.0.1:8000/stream/{channel_id}/{listener_id} 2>&1***
     """
-    channels.get_connection(channel_id, listener_id)
-    # message_stream starts the listener itself
-    return EventSourceResponse(json_events(channels.get_channel(channel_id).message_stream(listener_id)))
+    return EventSourceResponse(json_events(await channels.open_stream(channel_id, listener_id)))
 
 
 @app.delete("/listener/{channel_id:path}/{listener_id}")
 async def delete_listener(channel_id: str, listener_id: str):
-    channels.remove_listener(channel_id, listener_id)
+    await channels.remove_listener(channel_id, listener_id)
 
 
 @app.delete("/channel/{channel_id:path}")
 async def delete_channel(channel_id: str):
-    channels.delete_channel(channel_id)
+    await channels.delete_channel(channel_id)
 
 
 @app.get("/")
 async def root():
-    return channels.get_state()
+    return await channels.get_state()

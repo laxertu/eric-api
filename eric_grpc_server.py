@@ -71,50 +71,48 @@ class EricApiServicer(pb_grpc.EricApiServicer):
 
     @handle_errors
     async def GetChannels(self, request, context):
-        return pb.ChannelIds(channel_ids=channels.get_channel_ids())
+        return pb.ChannelIds(channel_ids=await channels.get_channel_ids())
 
     @handle_errors
     async def CreateChannel(self, request: pb.CreateChannelRequest, context):
         channel_id = request.channel_id if request.HasField('channel_id') else None
-        return pb.ChannelId(channel_id=channels.create_channel(channel_id).id)
+        return pb.ChannelId(channel_id=await channels.create_channel(channel_id))
 
     @handle_errors
     async def Subscribe(self, request: pb.ChannelId, context):
-        return pb.ListenerId(listener_id=channels.subscribe(request.channel_id))
+        return pb.ListenerId(listener_id=await channels.subscribe(request.channel_id))
 
     @handle_errors
     async def Broadcast(self, request: pb.BroadcastRequest, context):
-        channels.broadcast(request.channel_id, to_message(request.msg))
+        await channels.broadcast(request.channel_id, to_message(request.msg))
         return empty_pb2.Empty()
 
     @handle_errors
     async def Dispatch(self, request: pb.DispatchRequest, context):
-        channels.dispatch(request.channel_id, request.listener_id, to_message(request.msg))
+        await channels.dispatch(request.channel_id, request.listener_id, to_message(request.msg))
         return empty_pb2.Empty()
 
     async def Stream(self, request: pb.ListenerRef, context):
         try:
-            channels.get_connection(request.channel_id, request.listener_id)
-            # message_stream starts the listener itself
-            async for event in channels.get_channel(request.channel_id).message_stream(request.listener_id):
+            async for event in await channels.open_stream(request.channel_id, request.listener_id):
                 yield to_event(event)
         except Exception as exc:
             await abort_on_error(context, 'Stream', exc)
 
     @handle_errors
     async def DeleteListener(self, request: pb.ListenerRef, context):
-        channels.remove_listener(request.channel_id, request.listener_id)
+        await channels.remove_listener(request.channel_id, request.listener_id)
         return empty_pb2.Empty()
 
     @handle_errors
     async def DeleteChannel(self, request: pb.ChannelId, context):
-        channels.delete_channel(request.channel_id)
+        await channels.delete_channel(request.channel_id)
         return empty_pb2.Empty()
 
     @handle_errors
     async def GetState(self, request, context):
         state = pb.State()
-        for channel_id, listener_ids in channels.get_state().items():
+        for channel_id, listener_ids in (await channels.get_state()).items():
             state.channels[channel_id].listener_ids.extend(listener_ids)
         return state
 
