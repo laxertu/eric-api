@@ -2,6 +2,7 @@ from os import getenv
 
 from eric_sse.exception import InvalidChannelException, InvalidConnectionException, ItemNotFound
 from eric_sse.interfaces import ChannelRepositoryInterface
+from eric_sse.message import MessageContract
 from eric_sse.prefabs import SSEChannel
 from eric_sse.servers import ChannelContainer
 
@@ -127,6 +128,20 @@ def remove_listener(channel_id: str, listener_id: str):
     channel_object.remove_connection(listener_id)
     if channel_repository is not None:
         channel_repository.connections_repository.delete(channel_id, listener_id)
+
+
+def broadcast(channel_id: str, msg: MessageContract):
+    if channel_repository is not None:
+        # Not the channel in memory, that doesn't know the listeners added by other servers
+        channel = channel_repository.load_one(channel_id)
+    else:
+        channel = get_channel(channel_id)
+    channel.broadcast(msg)
+
+
+def dispatch(channel_id: str, listener_id: str, msg: MessageContract):
+    get_connection(channel_id, listener_id)  # Loads it if it was added by another server
+    get_channel(channel_id).dispatch(listener_id, msg)
 
 
 def delete_channel(channel_id: str):

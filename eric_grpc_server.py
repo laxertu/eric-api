@@ -84,12 +84,12 @@ class EricApiServicer(pb_grpc.EricApiServicer):
 
     @handle_errors
     async def Broadcast(self, request: pb.BroadcastRequest, context):
-        channels.get_channel(request.channel_id).broadcast(to_message(request.msg))
+        channels.broadcast(request.channel_id, to_message(request.msg))
         return empty_pb2.Empty()
 
     @handle_errors
     async def Dispatch(self, request: pb.DispatchRequest, context):
-        channels.get_channel(request.channel_id).dispatch(request.listener_id, to_message(request.msg))
+        channels.dispatch(request.channel_id, request.listener_id, to_message(request.msg))
         return empty_pb2.Empty()
 
     async def Stream(self, request: pb.ListenerRef, context):

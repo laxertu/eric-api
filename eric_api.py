@@ -71,13 +71,13 @@ async def subscribe(channel_id: str) -> dict[str, str]:
 
 @app.post("/broadcast")
 async def broadcast(channel_id: str, msg: MessageDto):
-    channels.get_channel(channel_id).broadcast(msg.to_message())
+    channels.broadcast(channel_id, msg.to_message())
     return None
 
 
 @app.post("/dispatch")
 async def send(channel_id: str, listener_id: str, msg: MessageDto):
-    channels.get_channel(channel_id).dispatch(listener_id, msg.to_message())
+    channels.dispatch(channel_id, listener_id, msg.to_message())
 
 
 async def json_events(events: AsyncIterable[dict]) -> AsyncIterable[dict]:

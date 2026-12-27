@@ -74,9 +74,22 @@ assert delete(f'{SECOND_HOST}/listener/{channel_id}/{removed_listener}').status_
 assert receive(SECOND_HOST, channel_id, first_listener) == first_listener
 assert receive(FIRST_HOST, channel_id, second_listener) == second_listener
 
+# Messages sent through a server reach the listeners added through the other one
+broadcast_listener = subscribe(FIRST_HOST, channel_id)
+response = post(f'{SECOND_HOST}/broadcast', params={'channel_id': channel_id}, json={'type': 'stop', 'payload': 'to all'})
+assert response.status_code == 200, response.text
+send_stop(FIRST_HOST, channel_id, broadcast_listener)  # Sent later: received first only if the broadcast is lost
+assert receive(FIRST_HOST, channel_id, broadcast_listener) == 'to all'
+
+dispatch_listener = subscribe(FIRST_HOST, channel_id)
+send_stop(SECOND_HOST, channel_id, dispatch_listener)
+assert receive(FIRST_HOST, channel_id, dispatch_listener) == dispatch_listener
+
 # A channel deleted by a server has no new listeners in the other one
 assert delete(f'{FIRST_HOST}/channel/{channel_id}').status_code == 200
 response = post(f'{SECOND_HOST}/subscribe', params={'channel_id': channel_id})
 assert response.status_code == 404, f'Subscribed to a deleted channel: {response.status_code} {response.text}'
+response = post(f'{SECOND_HOST}/broadcast', params={'channel_id': channel_id}, json={'type': 'test', 'payload': None})
+assert response.status_code == 404, f'Broadcast to a deleted channel: {response.status_code} {response.text}'
 
 print("OK")
